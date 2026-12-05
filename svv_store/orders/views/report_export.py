@@ -1,12 +1,18 @@
-from rest_framework.response import Response
-from utils.report_generator import generate_csv, generate_pdf
-from utils.signed_url import get_signed_url
 import os
+from datetime import datetime
+
 from django.conf import settings
+from django.core.signing import BadSignature, SignatureExpired, TimestampSigner
 from django.http import FileResponse, Http404
-from django.utils.timezone import now
-from django.core.signing import TimestampSigner, BadSignature, SignatureExpired
+from django.utils.timezone import localdate, now
+from rest_framework.exceptions import ValidationError
+from rest_framework.permissions import BasePermission
+from rest_framework.response import Response
 from rest_framework.views import APIView
+
+from orders.reports import build_sales_report
+from utils.report_generator import delete_old_reports, generate_csv, generate_pdf
+from utils.signed_url import get_signed_url
 
 CONTENT_TYPES = {
     ".csv": "text/csv",
@@ -14,24 +20,43 @@ CONTENT_TYPES = {
 }
 
 
+class IsAdminRole(BasePermission):
+    def has_permission(self, request, view):
+        user = request.user
+        return bool(user and user.is_authenticated and user.role in (user.Role.SUPER_ADMIN, user.Role.ADMIN))
+
+
+def _parse_date(value, param):
+    try:
+        return datetime.strptime(value, "%Y-%m-%d").date()
+    except ValueError:
+        raise ValidationError({param: "Use YYYY-MM-DD format."})
+
+
 class SalesReportExportView(APIView):
+    """
+    GET /api/v1/generate-sales-report/
+      ?order_date_from=YYYY-MM-DD  (default: 1st of the current month)
+      ?order_date_to=YYYY-MM-DD    (default: today)
+    Builds the sales report from real orders and returns signed CSV/PDF download links.
+    """
+    permission_classes = [IsAdminRole]
+
     def get(self, request):
-        # Example dummy data for the report (replace with real data fetching logic)
-        data = [
-            {
-                "product_name": "Bendi H",
-                "variant_quantity": "1.00 kg",
-                "price": "200.00",
-                "total_quantity_sold": 6
-            }
-        ]
+        today = localdate()
+        from_param = request.query_params.get("order_date_from")
+        to_param = request.query_params.get("order_date_to")
+        date_from = _parse_date(from_param, "order_date_from") if from_param else today.replace(day=1)
+        date_to = _parse_date(to_param, "order_date_to") if to_param else today
+        if date_from > date_to:
+            raise ValidationError({"order_date_from": "Must be on or before order_date_to."})
 
-        # Generate timestamp for unique report filenames
-        timestamp = now().strftime("%Y%m%d%H%M%S")
+        report = build_sales_report(date_from, date_to)
 
-        # Generate report files
-        csv_file_path = generate_csv(data, f"sales_report_{timestamp}")
-        pdf_file_path = generate_pdf(data, f"sales_report_{timestamp}")
+        delete_old_reports()
+        filename = f"sales_report_{date_from:%Y%m%d}_{date_to:%Y%m%d}_{now():%Y%m%d%H%M%S}"
+        csv_file_path = generate_csv(report, filename)
+        pdf_file_path = generate_pdf(report, filename)
 
         # Generate signed URLs for the generated files
         csv_url = get_signed_url(csv_file_path,request)
