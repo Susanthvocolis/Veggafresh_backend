@@ -14,9 +14,8 @@ def generate_csv(data, filename):
     for row in data:
         writer.writerow([row['product_name'], row['variant_quantity'], row['price'], row['total_quantity_sold']])
 
-    file_path = f'reports/{filename}.csv'
-    default_storage.save(file_path, ContentFile(buffer.getvalue()))
-    return file_path
+    # save() may rename on collision; return the name actually written
+    return default_storage.save(f'reports/{filename}.csv', ContentFile(buffer.getvalue().encode('utf-8')))
 
 
 def generate_pdf(data, filename):
@@ -35,6 +34,4 @@ def generate_pdf(data, filename):
     p.showPage()
     p.save()
 
-    file_path = f'reports/{filename}.pdf'
-    default_storage.save(file_path, ContentFile(buffer.getvalue()))
-    return file_path
+    return default_storage.save(f'reports/{filename}.pdf', ContentFile(buffer.getvalue()))

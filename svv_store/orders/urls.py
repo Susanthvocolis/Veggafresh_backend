@@ -20,6 +20,7 @@ urlpatterns = [
     path('analytics/least-sold-product/', LeastSoldProductOfMonth.as_view()),
     path('analysis/sales-report/', SalesReportView.as_view(), name='sales-report'),
     path('generate-sales-report/', SalesReportExportView.as_view(), name='generate_sales_report'),
+    path('reports/download/', SecureFileDownloadView.as_view(), name='secure_report_download'),
 
     # User-facing order APIs
     path('my-orders/', MyOrdersView.as_view(), name='my-orders'),
