@@ -79,6 +79,8 @@ CORS_ALLOWED_ORIGINS = [
     "http://localhost:8081",
     "http://127.0.0.1:8081",
 ]
+# Let the browser frontend read the download filename from file responses
+CORS_EXPOSE_HEADERS = ["Content-Disposition"]
 TEMPLATES = [
     {
         'BACKEND': 'django.template.backends.django.DjangoTemplates',

@@ -8,6 +8,12 @@ from django.utils.timezone import now
 from django.core.signing import TimestampSigner, BadSignature, SignatureExpired
 from rest_framework.views import APIView
 
+CONTENT_TYPES = {
+    ".csv": "text/csv",
+    ".pdf": "application/pdf",
+}
+
+
 class SalesReportExportView(APIView):
     def get(self, request):
         # Example dummy data for the report (replace with real data fetching logic)
@@ -63,8 +69,20 @@ class SecureFileDownloadView(APIView):
         except (BadSignature, SignatureExpired):
             raise Http404("Invalid or expired signature.")
 
-        full_path = os.path.join(settings.MEDIA_ROOT, file_path)
-        if not os.path.exists(full_path):
+        # Resolve inside MEDIA_ROOT only (defence in depth against path traversal)
+        media_root = os.path.realpath(settings.MEDIA_ROOT)
+        full_path = os.path.realpath(os.path.join(media_root, file_path))
+        if not full_path.startswith(media_root + os.sep) or not os.path.isfile(full_path):
             raise Http404("File not found.")
 
-        return FileResponse(open(full_path, 'rb'), as_attachment=True)
+        filename = os.path.basename(full_path)
+        content_type = CONTENT_TYPES.get(os.path.splitext(filename)[1].lower(), "application/octet-stream")
+
+        response = FileResponse(
+            open(full_path, "rb"),
+            as_attachment=True,
+            filename=filename,
+            content_type=content_type,
+        )
+        response["Cache-Control"] = "no-store"
+        return response
